@@ -32,42 +32,46 @@ func preparePassword(hostAlias, authMode string) error {
 	return nil
 }
 
+// sshArgs returns the command args for running SSH with TERM set.
+func sshArgs(hostAlias string) []string {
+	return []string{"env", "TERM=xterm-256color", "ssh", hostAlias}
+}
+
 // openInTerminal opens a new terminal window/tab running `ssh <hostAlias>`.
 // Detects the current terminal emulator and uses its native method.
 func openInTerminal(hostAlias string) error {
 	term := detectTerminal()
+	args := sshArgs(hostAlias)
 
 	switch term {
 	case "ghostty":
-		return exec.Command("ghostty", "-e", "ssh", hostAlias).Start()
+		return exec.Command("ghostty", append([]string{"-e"}, args...)...).Start()
 
 	case "tabby":
-		// Tabby: open via macOS open command targeting the app
-		return exec.Command("open", "-a", "Tabby", "--args", "-e", "ssh", hostAlias).Start()
+		return exec.Command("open", append([]string{"-a", "Tabby", "--args"}, args...)...).Start()
 
 	case "iterm.app":
-		// iTerm2: use AppleScript to open new window
-		script := fmt.Sprintf(`tell application "iTerm2" to create window with default profile command "ssh %s"`, hostAlias)
+		cmd := fmt.Sprintf("env TERM=xterm-256color ssh %s", hostAlias)
+		script := fmt.Sprintf(`tell application "iTerm2" to create window with default profile command "%s"`, cmd)
 		return exec.Command("osascript", "-e", script).Start()
 
 	case "apple_terminal":
-		// Terminal.app: use AppleScript
-		script := fmt.Sprintf(`tell application "Terminal" to do script "ssh %s"`, hostAlias)
+		cmd := fmt.Sprintf("env TERM=xterm-256color ssh %s", hostAlias)
+		script := fmt.Sprintf(`tell application "Terminal" to do script "%s"`, cmd)
 		return exec.Command("osascript", "-e", script).Start()
 
 	case "wezterm":
-		return exec.Command("wezterm", "cli", "spawn", "--", "ssh", hostAlias).Start()
+		return exec.Command("wezterm", append([]string{"cli", "spawn", "--"}, args...)...).Start()
 
 	case "kitty":
-		return exec.Command("kitty", "--hold", "ssh", hostAlias).Start()
+		return exec.Command("kitty", append([]string{"--hold"}, args...)...).Start()
 
 	case "alacritty":
-		return exec.Command("alacritty", "-e", "ssh", hostAlias).Start()
+		return exec.Command("alacritty", append([]string{"-e"}, args...)...).Start()
 
 	default:
-		// Fallback: try Ghostty, then fall back to xdg/open
 		if _, err := exec.LookPath("ghostty"); err == nil {
-			return exec.Command("ghostty", "-e", "ssh", hostAlias).Start()
+			return exec.Command("ghostty", append([]string{"-e"}, args...)...).Start()
 		}
 		return fmt.Errorf("unsupported terminal: %s (set TERM_PROGRAM or use Shift+Enter for current terminal)", term)
 	}
@@ -113,5 +117,6 @@ func ConnectCurrentTerminal(hostAlias, authMode string) error {
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
+	cmd.Env = append(os.Environ(), "TERM=xterm-256color")
 	return cmd.Run()
 }

@@ -8,6 +8,24 @@ import (
 	"github.com/kevinburke/ssh_config"
 )
 
+// sanitizeHostname removes invalid characters from HostName.
+// Only ASCII letters, digits, hyphens, and dots are allowed.
+func sanitizeHostname(s string) string {
+	return strings.Map(func(r rune) rune {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '.' {
+			return r
+		}
+		return -1
+	}, s)
+}
+
+// sanitizeAlias cleans the Host alias.
+// Spaces are replaced with hyphens (spaces break SSH argument parsing).
+// Chinese and other Unicode characters are preserved.
+func sanitizeAlias(s string) string {
+	return strings.ReplaceAll(s, " ", "-")
+}
+
 // HostEntry represents a parsed SSH config host block.
 type HostEntry struct {
 	Alias        string
@@ -91,6 +109,8 @@ func LoadConfig() ([]HostEntry, *ssh_config.Config, error) {
 
 // AddHost appends a new Host block to ~/.ssh/config.
 func AddHost(entry HostEntry) error {
+	entry.Alias = sanitizeAlias(entry.Alias)
+	entry.HostName = sanitizeHostname(entry.HostName)
 	path := expandPath(configPath)
 	content, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
